@@ -43,3 +43,4 @@ footer{font-size:13px;color:var(--soft)}
 @media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr);min-height:0}.facts{grid-template-columns:minmax(0,1fr)}}
 .runs{font-size:13.5px;min-width:1100px}.runs td b{display:block;font:700 15px "Space Grotesk",sans-serif}.runs td span{display:block;font-size:12.5px}.runs td.c{background:var(--mint);color:#0a0a0a}.runs tr.now td.ach b{background:var(--mint);color:#0a0a0a;display:inline-block;padding:0 4px}
 @media(max-width:700px){.runs{min-width:0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 8.5em}.stack td::before{content:attr(data-l);float:left;width:8em;margin-left:-8.5em;color:var(--soft)}}
+.runs td:first-child{white-space:nowrap}

@@ -56,6 +56,7 @@
     <div class="kicker">Run by run</div>
     <h2>One row per run: its setup, what it achieved, and the limit it found</h2>
     <p>Each row's limit is what the next row fixes. Mint cells are what changed from the row above.</p>
+    <p><b>Shared vs separate search cluster:</b> until mid-December the runs searched the MongoDB Atlas cluster that also serves live screening, so a big run slowed live traffic and competed with it. From then on each run used a <b>separate bench cluster</b> created only for the run, holding just the day's watchlist changes, with <b>search nodes</b> (dedicated Atlas Search machines, S40 tier) added for the run and removed after it. <b>Burstable</b> tiers (M10, M20) run on CPU credits and get throttled on long runs; <b>steady-CPU</b> tiers (M30 and up) do not.</p>
     <div style="overflow-x:auto">
     <table class="runs stack">
       <thead><tr><th>Run</th><th>Customers</th><th>Compute</th><th>Workers</th><th>Search cluster</th><th>Search nodes</th><th>Watchlist searched</th><th>Database</th><th>Code</th><th>Achieved</th><th>Limit found</th></tr></thead>
@@ -168,22 +169,22 @@ const bars = [
   ["40M", 3830, "search nodes ~90%", "now"]
 ];
 const runs = [
-  ["Sep|Baseline", "1.02M", "5 service pods", "15", "Shared, always on", "None", "Full, 6.7M records", "Shared", "Baseline", "318/s|53 min 42 s", "Full watchlist on a shared cluster, slowing live screening"],
-  ["Dec 15|Sweep", "100K", "16 vCPU", "6 to 24", "Burstable tier", "None", "Full, 6.7M records", "Shared", "Baseline", "168/s|at 24 workers", "Search CPU: workers waited on search 94% of the time"],
-  ["Dec 16|Delta", "100K", "16 vCPU", "48", "Burstable tier", "None", "Delta, 14,435 records", "Shared", "Baseline", "406/s|2.4x, all 675 alerts kept", "Cluster CPU 92 to 96%"],
-  ["Dec 16|Long run", "100K", "16 vCPU", "36", "Burstable, dedicated", "None", "Delta, 14,435 records", "Shared", "Baseline", "348/s, then 53/s|throttled after 2 min", "Burstable tier out of CPU credits (steal 80%)"],
-  ["Dec 16|Search nodes", "1M", "16 vCPU", "48", "Burstable, dedicated", "2", "Delta, 14,435 records", "Shared", "Baseline", "716/s|23 min 17 s", "Screening compute CPU 87 to 99%"],
-  ["Dec 16|2x compute", "1M", "32 vCPU", "96", "Burstable, dedicated", "2", "Delta, 14,435 records", "Shared", "Baseline", "1,161/s|14 min 21 s", "Search nodes 84 to 95%"],
-  ["Dec 17|4 nodes", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Shared", "Baseline", "1,192/s|13 min 59 s", "Database 84 to 98%: a timestamp update rewrote all 7 indexes"],
-  ["Dec 17|Own database", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Baseline", "1,300/s|12 min 49 s", "Screening compute ~90% (database 24%)"],
-  ["Dec 17|Side table", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "1,301/s|database load -75%", "Screening compute (database 14%)"],
-  ["Dec 18|4x compute", "1M", "64 vCPU", "192", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,236/s|7 min 27 s", "Search nodes 71 to 79%, peaks 93%"],
-  ["Dec 18|5M", "5M", "64 vCPU", "192", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "1,170/s|2,500/s for 23 min, then throttled", "Burstable tier out of CPU credits again (steal 79%)"],
-  ["Dec 18|Steady CPU", "5M", "64 vCPU", "192", "Steady-CPU tier", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,494/s|33 min, linear", "Search nodes 91 to 93%"],
-  ["Dec 18|10M", "10M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,641/s|63 min, 0 errors", "Screening compute 89%"],
-  ["Dec 18|Caching", "10M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,395/s|49 min, +29%", "Search nodes ~81%, cluster ~80%"],
-  ["Dec 18|20M", "20M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,658/s|91 min, 0 errors", "Search nodes 85%, cluster 80%"],
-  ["Dec 19|40M", "40M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,830/s|2 h 54 min, 0 errors", "Search nodes ~90%"]
+  ["Sep|Baseline", "1.02M", "5 service pods", "15", "M50, shared with live screening", "None", "Full, 6.7M records", "Shared with live traffic", "Baseline", "318/s|53 min 42 s", "Full watchlist on a shared cluster, slowing live screening"],
+  ["Dec 15|Sweep", "100K", "c7i.4xlarge, 16 vCPU", "6 to 24", "M20 burstable, shared with live screening", "None", "Full, 6.7M records", "Shared with live traffic", "Baseline", "168/s|at 24 workers", "Search CPU: workers waited on search 94% of the time"],
+  ["Dec 16|Delta", "100K", "c7i.4xlarge, 16 vCPU", "48", "M20 burstable, shared with live screening", "None", "Delta, 14,435 records", "Shared with live traffic", "Baseline", "406/s|2.4x, all 675 alerts kept", "Cluster CPU 92 to 96%"],
+  ["Dec 16|Long run", "100K", "c7i.4xlarge, 16 vCPU", "36", "M20 burstable, separate bench cluster", "None", "Delta, 14,435 records", "Shared with live traffic", "Baseline", "348/s, then 53/s|throttled after 2 min", "Burstable tier out of CPU credits (steal 80%)"],
+  ["Dec 16|Search nodes", "1M", "c7i.4xlarge, 16 vCPU", "48", "M20 burstable, separate bench cluster", "2 x S40", "Delta, 14,435 records", "Shared with live traffic", "Baseline", "716/s|23 min 17 s", "Screening compute CPU 87 to 99%"],
+  ["Dec 16|2x compute", "1M", "c7i.8xlarge, 32 vCPU", "96", "M20 burstable, separate bench cluster", "2 x S40", "Delta, 14,435 records", "Shared with live traffic", "Baseline", "1,161/s|14 min 21 s", "Search nodes 84 to 95%"],
+  ["Dec 17|4 nodes", "1M", "c7i.8xlarge, 32 vCPU", "96", "M20 burstable, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Shared with live traffic", "Baseline", "1,192/s|13 min 59 s", "Database 84 to 98%: a timestamp update rewrote all 7 indexes"],
+  ["Dec 17|Own database", "1M", "c7i.8xlarge, 32 vCPU", "96", "M20 burstable, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Baseline", "1,300/s|12 min 49 s", "Screening compute ~90% (database 24%)"],
+  ["Dec 17|Side table", "1M", "c7i.8xlarge, 32 vCPU", "96", "M20 burstable, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Side table", "1,301/s|database load -75%", "Screening compute (database 14%)"],
+  ["Dec 18|4x compute", "1M", "c7i.16xlarge, 64 vCPU", "192", "M20 burstable, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Side table", "2,236/s|7 min 27 s", "Search nodes 71 to 79%, peaks 93%"],
+  ["Dec 18|5M", "5M", "c7i.16xlarge, 64 vCPU", "192", "M20 burstable, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Side table", "1,170/s|2,500/s for 23 min, then throttled", "Burstable tier out of CPU credits again (steal 79%)"],
+  ["Dec 18|Steady CPU", "5M", "c7i.16xlarge, 64 vCPU", "192", "M30 steady CPU, separate bench cluster", "4 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Side table", "2,494/s|33 min, linear", "Search nodes 91 to 93%"],
+  ["Dec 18|10M", "10M", "c7i.16xlarge, 64 vCPU", "192", "M30 steady CPU, separate bench cluster", "6 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "Side table", "2,641/s|63 min, 0 errors", "Screening compute 89%"],
+  ["Dec 18|Caching", "10M", "c7i.16xlarge, 64 vCPU", "192", "M30 steady CPU, separate bench cluster", "6 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "+ caching", "3,395/s|49 min, +29%", "Search nodes ~81%, cluster ~80%"],
+  ["Dec 18|20M", "20M", "c7i.16xlarge, 64 vCPU", "192", "M30 steady CPU, separate bench cluster", "6 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "+ caching", "3,658/s|91 min, 0 errors", "Search nodes 85%, cluster 80%"],
+  ["Dec 19|40M", "40M", "c7i.16xlarge, 64 vCPU", "192", "M30 steady CPU, separate bench cluster", "6 x S40", "Delta, 14,435 records", "Own copy, db.r6g.xlarge, 4 vCPU", "+ caching", "3,830/s|2 h 54 min, 0 errors", "Search nodes ~90%"]
 ];
 document.getElementById("runs").innerHTML = runs.map((r, i) => {
   const prev = runs[i - 1];
