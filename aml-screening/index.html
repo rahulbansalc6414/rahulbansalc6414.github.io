@@ -51,6 +51,20 @@
   </div>
 </section>
 
+<section class="band">
+  <div class="wrap">
+    <div class="kicker">Run by run</div>
+    <h2>One row per run: its setup, what it achieved, and the limit it found</h2>
+    <p>Each row's limit is what the next row fixes. Mint cells are what changed from the row above.</p>
+    <div style="overflow-x:auto">
+    <table class="runs stack">
+      <thead><tr><th>Run</th><th>Customers</th><th>Compute</th><th>Workers</th><th>Search cluster</th><th>Search nodes</th><th>Watchlist searched</th><th>Database</th><th>Code</th><th>Achieved</th><th>Limit found</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
 <section class="band field">
   <div class="wrap">
     <div class="kicker">Three tiers</div>
@@ -93,7 +107,7 @@
         <tr><td>1M (baseline design)</td><td>53 min 42 s</td><td>318/s</td><td>Full watchlist searched on a shared cluster</td></tr>
         <tr><td>10M</td><td>49 min</td><td>3,395/s</td><td>Search nodes and cluster near capacity</td></tr>
         <tr><td>20M</td><td>91 min</td><td>3,658/s</td><td>Search nodes 85%, cluster 80%</td></tr>
-        <tr><td><b>40M</b></td><td><b>2 h 54 min</b></td><td><b>3,830/s</b></td><td>Search nodes ~90%: the next limit</td></tr>
+        <tr><td><b>40M</b></td><td><b>2 h 54 min</b></td><td><b>3,830/s</b></td><td>Search nodes ~90%</td></tr>
         <tr><td>80M (projected)</td><td>~6 h</td><td></td><td>Fits a daily window</td></tr>
       </tbody>
     </table>
@@ -125,19 +139,11 @@
 </section>
 
 <section class="band">
-  <div class="wrap two">
-    <div>
-      <div class="kicker">Next</div>
-      <h2>The search tier is the limit again</h2>
-      <p>At 40M customers the search nodes run at about 90%. The next levers: more search capacity together with a larger cluster tier, or storing the matched fields in the search index so each query skips a document fetch.</p>
-      <p>On the compute side, a replay of real traffic showed that 98% of token-pair comparisons repeat; a 1M-entry cache skips 88.6% of them. That frees enough CPU to run the same throughput on a smaller machine.</p>
-    </div>
-    <div>
-      <div class="kicker">Stack</div>
-      <h2>Tools</h2>
-      <p>Python screening workers on AWS, MongoDB Atlas Search with dedicated search nodes, PostgreSQL (Aurora), SQS, Redis, Terraform. Name matching: phonetic blocking, Jaro-Winkler, Levenshtein and token alignment for transliterated names. Profiling with py-spy; every run saved with its metrics.</p>
-      <p class="soft" style="font-size:14px">Benchmarked on a production-like copy of pre-production data, December 2026. Customer and infrastructure details are left out on purpose.</p>
-    </div>
+  <div class="wrap">
+    <div class="kicker">Stack</div>
+    <h2>Tools</h2>
+    <p>Python screening workers on AWS, MongoDB Atlas Search with dedicated search nodes, PostgreSQL (Aurora), SQS, Redis, Terraform. Name matching: phonetic blocking, Jaro-Winkler, Levenshtein and token alignment for transliterated names. Profiling with py-spy; every run saved with its metrics.</p>
+    <p class="soft" style="font-size:14px">Benchmarked on a production-like copy of pre-production data, December 2026. Customer and infrastructure details are left out on purpose.</p>
   </div>
 </section>
 
@@ -161,6 +167,35 @@ const bars = [
   ["20M", 3658, "search nodes 85%", ""],
   ["40M", 3830, "search nodes ~90%", "now"]
 ];
+const runs = [
+  ["Sep|Baseline", "1.02M", "5 service pods", "15", "Shared, always on", "None", "Full, 6.7M records", "Shared", "Baseline", "318/s|53 min 42 s", "Full watchlist on a shared cluster, slowing live screening"],
+  ["Dec 15|Sweep", "100K", "16 vCPU", "6 to 24", "Burstable tier", "None", "Full, 6.7M records", "Shared", "Baseline", "168/s|at 24 workers", "Search CPU: workers waited on search 94% of the time"],
+  ["Dec 16|Delta", "100K", "16 vCPU", "48", "Burstable tier", "None", "Delta, 14,435 records", "Shared", "Baseline", "406/s|2.4x, all 675 alerts kept", "Cluster CPU 92 to 96%"],
+  ["Dec 16|Long run", "100K", "16 vCPU", "36", "Burstable, dedicated", "None", "Delta, 14,435 records", "Shared", "Baseline", "348/s, then 53/s|throttled after 2 min", "Burstable tier out of CPU credits (steal 80%)"],
+  ["Dec 16|Search nodes", "1M", "16 vCPU", "48", "Burstable, dedicated", "2", "Delta, 14,435 records", "Shared", "Baseline", "716/s|23 min 17 s", "Screening compute CPU 87 to 99%"],
+  ["Dec 16|2x compute", "1M", "32 vCPU", "96", "Burstable, dedicated", "2", "Delta, 14,435 records", "Shared", "Baseline", "1,161/s|14 min 21 s", "Search nodes 84 to 95%"],
+  ["Dec 17|4 nodes", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Shared", "Baseline", "1,192/s|13 min 59 s", "Database 84 to 98%: a timestamp update rewrote all 7 indexes"],
+  ["Dec 17|Own database", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Baseline", "1,300/s|12 min 49 s", "Screening compute ~90% (database 24%)"],
+  ["Dec 17|Side table", "1M", "32 vCPU", "96", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "1,301/s|database load -75%", "Screening compute (database 14%)"],
+  ["Dec 18|4x compute", "1M", "64 vCPU", "192", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,236/s|7 min 27 s", "Search nodes 71 to 79%, peaks 93%"],
+  ["Dec 18|5M", "5M", "64 vCPU", "192", "Burstable, dedicated", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "1,170/s|2,500/s for 23 min, then throttled", "Burstable tier out of CPU credits again (steal 79%)"],
+  ["Dec 18|Steady CPU", "5M", "64 vCPU", "192", "Steady-CPU tier", "4", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,494/s|33 min, linear", "Search nodes 91 to 93%"],
+  ["Dec 18|10M", "10M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "Side table", "2,641/s|63 min, 0 errors", "Screening compute 89%"],
+  ["Dec 18|Caching", "10M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,395/s|49 min, +29%", "Search nodes ~81%, cluster ~80%"],
+  ["Dec 18|20M", "20M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,658/s|91 min, 0 errors", "Search nodes 85%, cluster 80%"],
+  ["Dec 19|40M", "40M", "64 vCPU", "192", "Steady-CPU tier", "6", "Delta, 14,435 records", "Dedicated, 4 vCPU", "+ caching", "3,830/s|2 h 54 min, 0 errors", "Search nodes ~90%"]
+];
+document.getElementById("runs").innerHTML = runs.map((r, i) => {
+  const prev = runs[i - 1];
+  const cell = (v, j) => {
+    if (j === 0) { const [d, n] = v.split("|"); return `<td><b>${n}</b><span class="soft">${d}</span></td>`; }
+    if (j === 9) { const [x, y] = v.split("|"); return `<td class="ach"><b>${x}</b><span class="soft">${y}</span></td>`; }
+    const changed = prev && j >= 1 && j <= 8 && prev[j] !== v;
+    return `<td${changed ? ' class="c"' : ""}>${v}</td>`;
+  };
+  return `<tr${i === runs.length - 1 ? ' class="now"' : ""}>${r.map(cell).join("")}</tr>`;
+}).join("");
+for (const c of document.querySelectorAll(".stack td")) { let i = 0, p = c; while ((p = p.previousElementSibling)) i++; c.dataset.l = c.closest("table").rows[0].cells[i].textContent; }
 const max = 4000;
 document.getElementById("bars").innerHTML = bars.map(([l, v, w, c]) =>
   `<div class="row"><div class="lab">${l}</div><div class="track"><div class="fill ${c}" style="width:${Math.max(v / max * 100, 12)}%">${v.toLocaleString("en")}</div></div></div><div class="why">${w}</div>`
