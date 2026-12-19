@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From monthly to daily sanctions screening: a 12x performance journey | Rahul Bansal</title>
+<meta name="description" content="How sanctions re-screening went from 318 to 3,830 customers per second, fast enough to move a regulated lender from monthly to daily screening at 80M-customer scale. Each fix moved the bottleneck: search, database, compute.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets.css">
+</head>
+<body>
+
+<section class="hero">
+  <div class="lead field">
+    <div class="kicker">Case study · AML sanctions screening · Dec 2026</div>
+    <h1>From monthly to daily sanctions screening</h1>
+    <div class="big num">12x</div>
+    <p style="font:600 20px Inter,sans-serif;margin-top:-4px">faster, with the same alerts</p>
+    <p>A regulated lender could re-screen its customers against watchlist changes only once a month, because its vendor could not scan the whole base in time. A person sanctioned on day 2 could go unnoticed for weeks. I re-architected the job and took it from 318 to 3,830 customers per second, fast enough to run every day at 80M-customer scale.</p>
+    <div class="facts">
+      <div><div class="num">40M</div><span class="soft">customers in 2 h 54 min, 0 errors</span></div>
+      <div><div class="num">~6 h</div><span class="soft">projected for 80M, a daily window</span></div>
+      <div><div class="num">0</div><span class="soft">alerts lost in parity checks</span></div>
+    </div>
+  </div>
+  <div class="chart">
+    <h3>Throughput at each step, customers per second</h3>
+    <div id="bars"></div>
+    <p class="soft" style="font-size:13px;margin-top:10px">Each bar removed one limit and exposed the next. Dashed: a run throttled by a trap. Mint: latest. 1M customers unless noted.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">The problem</div>
+      <h2>Screening speed is a compliance control</h2>
+      <p>Regulated lenders must check every customer against sanctions and watchlists, and check again when those lists change. Lists change every day. If re-screening only fits into a monthly window, every newly listed person has weeks of undetected activity.</p>
+      <p>The requirement: re-screen up to <b>80 million customers</b> against each day's watchlist changes, inside a daily window, without losing a single alert and without paying for a large search cluster around the clock.</p>
+    </div>
+    <div>
+      <div class="kicker">The approach</div>
+      <h2>Measure, find the one limit, fix it, repeat</h2>
+      <ul class="plain">
+        <li><b>Screen only what changed.</b> Each night's run searches the day's watchlist changes (about 14,000 records), not the full 6.7M-record list. Incremental (delta) processing alone gave 2.4x and raised recall.</li>
+        <li><b>One limit at a time.</b> Every run recorded CPU and waits on every tier, so each fix targeted the measured bottleneck, not a guess (bottleneck analysis, Theory of Constraints).</li>
+        <li><b>Prove nothing was lost.</b> Every architectural change was checked alert by alert against the previous design.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band field">
+  <div class="wrap">
+    <div class="kicker">Three tiers</div>
+    <h2>Every fix moved the bottleneck somewhere else</h2>
+    <p>The limit moved between the search tier, the database and the screening compute eight times. These are the patterns that removed each one.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Search tier</h3>
+        <span class="tag">workload isolation</span><span class="tag">elastic capacity</span><span class="tag">scale-to-zero</span>
+        <p><b>Limit:</b> fuzzy name search on a shared cluster competed with live screening, then saturated dedicated search nodes.</p>
+        <p><b>Fix:</b> dedicated search nodes added only for the run and removed after it, sized from measured CPU (2, then 4, then 6 nodes). A smaller burstable cluster tier looked fast for 20 minutes, then ran out of CPU credits (CPU steal near 80%), so the run moved to a steady-CPU tier.</p>
+        <p class="res">No always-on search cluster</p>
+      </div>
+      <div class="card">
+        <h3>Database tier</h3>
+        <span class="tag">write amplification</span><span class="tag">vertical partitioning</span><span class="tag">HOT updates</span>
+        <p><b>Limit:</b> every screened customer stamped a timestamp on a wide table with 7 indexes, two of them trigram indexes. No update could be a heap-only (HOT) update, so each one rewrote the row and every index.</p>
+        <p><b>Fix:</b> moved the fast-changing fields into a narrow one-to-one side table with three small indexes. The wide table is no longer written by screening at all.</p>
+        <p class="res">~75% lower database load</p>
+      </div>
+      <div class="card">
+        <h3>Compute tier</h3>
+        <span class="tag">profiling</span><span class="tag">memoization</span><span class="tag">horizontal scaling</span>
+        <p><b>Limit:</b> a sampling profiler (py-spy) showed 82% of worker CPU inside name matching, mostly phonetic encoding and tokenization repeated for the same names.</p>
+        <p><b>Fix:</b> bounded, thread-safe LRU caches for phonetic codes and tokenized names, filled lazily. The functions are pure, so scores are identical. Many small worker processes sidestep the Python GIL.</p>
+        <p class="res">+30% on the same machine</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="kicker">Scale</div>
+    <h2>Linear from 1M to 40M customers</h2>
+    <p>Once the limits were removed, time grew in proportion to customers: the per-second rate held flat as the customer count quadrupled.</p>
+    <table>
+      <thead><tr><th>Customers</th><th>Time</th><th>Throughput</th><th>What limited it</th></tr></thead>
+      <tbody>
+        <tr><td>1M (baseline design)</td><td>53 min 42 s</td><td>318/s</td><td>Full watchlist searched on a shared cluster</td></tr>
+        <tr><td>10M</td><td>49 min</td><td>3,395/s</td><td>Search nodes and cluster near capacity</td></tr>
+        <tr><td>20M</td><td>91 min</td><td>3,658/s</td><td>Search nodes 85%, cluster 80%</td></tr>
+        <tr><td><b>40M</b></td><td><b>2 h 54 min</b></td><td><b>3,830/s</b></td><td>Search nodes ~90%: the next limit</td></tr>
+        <tr><td>80M (projected)</td><td>~6 h</td><td></td><td>Fits a daily window</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band field">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">Correctness</div>
+      <h2>Faster only counts if nothing is missed</h2>
+      <ul class="plain">
+        <li>Delta screening against the old design, same 100,000 customers and watchlist window: <b>all 675 alert matches reproduced</b>, each against the same customer, watchlist record and record version.</li>
+        <li>Caching on against caching off, 1M customers: <b>the same 7,864 alerts</b>, and 999,998 of 1,000,000 top scores identical (the two others are borderline cases that also vary between runs of the same version).</li>
+        <li>Zero errors in every scale run.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="kicker">Lessons</div>
+      <h2>What I would tell the next team</h2>
+      <ul class="plain">
+        <li><b>Burstable CPU is a benchmark trap.</b> Short tests look great; long runs get throttled. Test at full duration.</li>
+        <li><b>Scale capacity for the window, not the day.</b> Search capacity that exists only during the run costs a fraction of an always-on cluster.</li>
+        <li><b>Profile before optimizing.</b> The compute win came from caching two pure functions, not from a rewrite or a native library.</li>
+        <li><b>Customer cost is uneven.</b> Some id ranges cost 9x more per customer; short tests over partial ranges mislead.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">Next</div>
+      <h2>The search tier is the limit again</h2>
+      <p>At 40M customers the search nodes run at about 90%. The next levers: more search capacity together with a larger cluster tier, or storing the matched fields in the search index so each query skips a document fetch.</p>
+      <p>On the compute side, a replay of real traffic showed that 98% of token-pair comparisons repeat; a 1M-entry cache skips 88.6% of them. That frees enough CPU to run the same throughput on a smaller machine.</p>
+    </div>
+    <div>
+      <div class="kicker">Stack</div>
+      <h2>Tools</h2>
+      <p>Python screening workers on AWS, MongoDB Atlas Search with dedicated search nodes, PostgreSQL (Aurora), SQS, Redis, Terraform. Name matching: phonetic blocking, Jaro-Winkler, Levenshtein and token alignment for transliterated names. Profiling with py-spy; every run saved with its metrics.</p>
+      <p class="soft" style="font-size:14px">Benchmarked on a production-like copy of pre-production data, December 2026. Customer and infrastructure details are left out on purpose.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-top:0">
+  <div class="wrap"><a href="../">Rahul Bansal</a> · <a href="https://linkedin.com/in/rahulbansalprofessional">LinkedIn</a></div>
+</footer>
+
+<script>
+const bars = [
+  ["Baseline", 318, "full watchlist, shared search cluster", ""],
+  ["Delta search", 716, "2 dedicated search nodes; compute became the limit", ""],
+  ["2x compute", 1161, "search nodes saturated", ""],
+  ["4 search nodes", 1192, "database: wide-table writes", ""],
+  ["Right-sized DB", 1300, "compute again", ""],
+  ["Side table", 1301, "same speed, database load -75%", ""],
+  ["4x compute", 2236, "search nodes nearing saturation", ""],
+  ["Burstable trap", 1170, "5M: CPU credits gone after 23 min", "low"],
+  ["Steady CPU, 5M", 2494, "linear; search nodes 91%", ""],
+  ["6 nodes, 10M", 2641, "compute 89%", ""],
+  ["Profiling + caching", 3395, "10M, +29%; search tier ~80%", ""],
+  ["20M", 3658, "search nodes 85%", ""],
+  ["40M", 3830, "search nodes ~90%", "now"]
+];
+const max = 4000;
+document.getElementById("bars").innerHTML = bars.map(([l, v, w, c]) =>
+  `<div class="row"><div class="lab">${l}</div><div class="track"><div class="fill ${c}" style="width:${Math.max(v / max * 100, 12)}%">${v.toLocaleString("en")}</div></div></div><div class="why">${w}</div>`
+).join("");
+</script>
+</body>
+</html>
