@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>From monthly to daily sanctions screening: a 12x performance journey | Rahul Bansal</title>
-<meta name="description" content="How sanctions re-screening went from 318 to 3,830 customers per second, fast enough to move a regulated lender from monthly to daily screening at 80M-customer scale. Each fix moved the bottleneck: search, database, compute.">
+<meta name="description" content="How sanctions re-screening went from 318 to 3,906 customers per second and screened 80M customers in 5 h 33 min, fast enough to move a regulated lender from monthly to daily screening. Each fix moved the bottleneck: search, database, compute.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets.css">
@@ -17,10 +17,10 @@
     <h1>From monthly to daily sanctions screening</h1>
     <div class="big num">12x</div>
     <p style="font:600 20px Inter,sans-serif;margin-top:-4px">faster, with the same alerts</p>
-    <p>A regulated lender could re-screen its customers against watchlist changes only once a month, because its vendor could not scan the whole base in time. A person sanctioned on day 2 could go unnoticed for weeks. I re-architected the job and took it from 318 to 3,830 customers per second, fast enough to run every day at 80M-customer scale.</p>
+    <p>A regulated lender could re-screen its customers against watchlist changes only once a month, because its vendor could not scan the whole base in time. A person sanctioned on day 2 could go unnoticed for weeks. I re-architected the job and took it from 318 to 3,906 customers per second: 80M customers in 5 h 33 min, fast enough to run every day.</p>
     <div class="facts">
-      <div><div class="num">40M</div><span class="soft">customers in 2 h 54 min, 0 errors</span></div>
-      <div><div class="num">~6 h</div><span class="soft">projected for 80M, a daily window</span></div>
+      <div><div class="num">80M</div><span class="soft">customers in 5 h 33 min, a daily window</span></div>
+      <div><div class="num">½</div><span class="soft">the compute after a second cache, same speed</span></div>
       <div><div class="num">0</div><span class="soft">alerts lost in parity checks</span></div>
     </div>
   </div>
@@ -90,7 +90,8 @@
         <span class="tag">profiling</span><span class="tag">memoization</span><span class="tag">horizontal scaling</span>
         <p><b>Limit:</b> a sampling profiler (py-spy) showed 82% of worker CPU inside name matching, mostly phonetic encoding and tokenization repeated for the same names.</p>
         <p><b>Fix:</b> bounded, thread-safe LRU caches for phonetic codes and tokenized names, filled lazily. The functions are pure, so scores are identical. Many small worker processes sidestep the Python GIL.</p>
-        <p class="res">+30% on the same machine</p>
+        <p><b>Then:</b> a replay of the logs showed that 98% of token-pair comparisons repeat. A 1M-entry pair cache cut worker CPU by 60%, so the same workers fit on half the machine.</p>
+        <p class="res">+30%, then half the machine</p>
       </div>
     </div>
   </div>
@@ -99,16 +100,17 @@
 <section class="band">
   <div class="wrap">
     <div class="kicker">Scale</div>
-    <h2>Linear from 1M to 40M customers</h2>
-    <p>Once the limits were removed, time grew in proportion to customers: the per-second rate held flat as the customer count quadrupled.</p>
+    <h2>Linear from 1M to 80M customers</h2>
+    <p>Once the limits were removed, time grew in proportion to customers: the per-second rate held flat as the customer count grew eightfold.</p>
     <table>
       <thead><tr><th>Customers</th><th>Time</th><th>Throughput</th><th>What limited it</th></tr></thead>
       <tbody>
         <tr><td>1M (baseline design)</td><td>53 min 42 s</td><td>318/s</td><td>Full watchlist searched on a shared cluster</td></tr>
         <tr><td>10M</td><td>49 min</td><td>3,395/s</td><td>Search nodes and cluster near capacity</td></tr>
         <tr><td>20M</td><td>91 min</td><td>3,658/s</td><td>Search nodes 85%, cluster 80%</td></tr>
-        <tr><td><b>40M</b></td><td><b>2 h 54 min</b></td><td><b>3,830/s</b></td><td>Search nodes ~90%</td></tr>
-        <tr><td>80M (projected)</td><td>~6 h</td><td></td><td>Fits a daily window</td></tr>
+        <tr><td>40M</td><td>2 h 54 min</td><td>3,830/s</td><td>Search nodes ~90%</td></tr>
+        <tr><td><b>80M</b></td><td><b>5 h 33 min</b></td><td><b>3,906/s</b></td><td>Search nodes 90 to 95%; fits a daily window</td></tr>
+        <tr><td>10M on half the compute</td><td>45 min</td><td>3,713/s</td><td>Search nodes ~90%; compute 53%</td></tr>
       </tbody>
     </table>
   </div>
@@ -122,7 +124,8 @@
       <ul class="plain">
         <li>Delta screening against the old design, same 100,000 customers and watchlist window: <b>all 675 alert matches reproduced</b>, each against the same customer, watchlist record and record version.</li>
         <li>Caching on against caching off, 1M customers: <b>the same 7,864 alerts</b>, and 999,998 of 1,000,000 top scores identical (the two others are borderline cases that also vary between runs of the same version).</li>
-        <li>Zero errors in every scale run.</li>
+        <li>Pair cache, 80M run against the 40M run: for the 40M customers both screened, 39,999,998 of 40,000,000 top scores identical, so <b>the same customers alerted</b> apart from the same two borderline cases.</li>
+        <li>Zero service errors in every scale run. At 80M, 2.0M synthetic test rows with empty names were rejected as invalid input, as designed.</li>
       </ul>
     </div>
     <div>
@@ -131,7 +134,7 @@
       <ul class="plain">
         <li><b>Burstable CPU is a benchmark trap.</b> Short tests look great; long runs get throttled. Test at full duration.</li>
         <li><b>Scale capacity for the window, not the day.</b> Search capacity that exists only during the run costs a fraction of an always-on cluster.</li>
-        <li><b>Profile before optimizing.</b> The compute win came from caching two pure functions, not from a rewrite or a native library.</li>
+        <li><b>Profile before optimizing.</b> The compute wins came from caching pure functions, not from a rewrite or a native library.</li>
         <li><b>Customer cost is uneven.</b> Some id ranges cost 9x more per customer; short tests over partial ranges mislead.</li>
       </ul>
     </div>
@@ -167,9 +170,11 @@ const bars = [
   ["6 nodes, 10M", 2641, "compute 89%", ""],
   ["Profiling + caching", 3395, "10M, +29%; search tier ~80%", ""],
   ["20M", 3658, "search nodes 85%", ""],
-  ["40M", 3830, "search nodes ~90%", "now"]
+  ["40M", 3830, "search nodes ~90%", ""],
+  ["80M, pair cache", 3906, "search nodes 90 to 95%; compute 23%", "now"],
+  ["Half compute, 10M", 3713, "compute 53%; search still limits", "now"]
 ];
-const runs = [["Sep|Baseline","1.02M","5 service pods","15","M50, shared with live screening","None","Full, 6.7M records","Shared with live traffic","Baseline","318/s","53 min 42 s","Full watchlist searched on a cluster shared with live screening"],["Dec 15|Worker sweep","100K","c7i.4xlarge, 16 vCPU","6 to 24","M20 burstable, shared with live screening","None","Full, 6.7M records","Shared with live traffic","Baseline","168/s","9 min 54 s","Search CPU: workers waited on search 94% of the time"],["Dec 16|Delta only","100K","c7i.4xlarge, 16 vCPU","48","M20 burstable, shared with live screening","None","Delta, 14,435 records","Shared with live traffic","Baseline","406/s, 2.4x","4 min 6 s","Cluster CPU 92 to 96%. Only a burst: the shared cluster had CPU credits banked, and short runs end before they run out"],["Dec 16|Separate cluster","100K","c7i.4xlarge, 16 vCPU","36","M20 burstable, separate bench cluster","None","Delta, 14,435 records","Shared with live traffic","Baseline","348/s, then 53/s","Stopped at 12 min","Moved off the shared cluster to a fresh, separate bench cluster, because the runs were slowing live screening for everyone. But it was still a burstable M20 with no banked CPU credits: after 2 minutes they ran out, AWS took 80% of each node's CPU (CPU steal), and throughput fell to 53/s"],["Dec 16|Search nodes","1M","c7i.4xlarge, 16 vCPU","48","M20 burstable, separate bench cluster","2 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","716/s","23 min 17 s","Search moved to dedicated, non-burstable search nodes (S40) added for the run; now screening compute CPU 87 to 99%"],["Dec 16|2x compute","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","2 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","1,161/s","14 min 21 s","Search nodes 84 to 95%"],["Dec 17|4 search nodes","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","1,192/s","13 min 59 s","Database 84 to 98% (shared, burstable db.t3.large): a timestamp update rewrote all 7 indexes"],["Dec 17|Own database","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Baseline","1,300/s","12 min 49 s","Screening compute ~90% (database 24%)"],["Dec 17|Side table","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","1,301/s, database load -75%","12 min 49 s","Screening compute (database 14%)"],["Dec 18|4x compute","1M","c7i.16xlarge, 64 vCPU","192","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,236/s","7 min 27 s","Search nodes 71 to 79%, peaks 93%"],["Dec 18|5M customers","5M","c7i.16xlarge, 64 vCPU","192","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","1,170/s (2,500/s for 23 min)","71 min","Burstable trap again: every search still passes through the M20 cluster nodes, which route it and fetch the matched records, and their credits ran out after 23 min (CPU steal 79%)"],["Dec 18|Steady-CPU cluster","5M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,494/s, linear","33 min","Search nodes 91 to 93%"],["Dec 18|10M customers","10M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,641/s","63 min","Screening compute 89%"],["Dec 18|Caching","10M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,395/s, +29%","49 min","Search nodes ~81%, cluster ~80%. From here to 40M the setup stays the same; only the customer count grows"],["Dec 18|20M customers","20M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,658/s","91 min","Search nodes 85%, cluster 80%"],["Dec 19|40M customers","40M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,830/s","2 h 54 min","Search nodes ~90%"]];
+const runs = [["Sep|Baseline","1.02M","5 service pods","15","M50, shared with live screening","None","Full, 6.7M records","Shared with live traffic","Baseline","318/s","53 min 42 s","Full watchlist searched on a cluster shared with live screening"],["Dec 15|Worker sweep","100K","c7i.4xlarge, 16 vCPU","6 to 24","M20 burstable, shared with live screening","None","Full, 6.7M records","Shared with live traffic","Baseline","168/s","9 min 54 s","Search CPU: workers waited on search 94% of the time"],["Dec 16|Delta only","100K","c7i.4xlarge, 16 vCPU","48","M20 burstable, shared with live screening","None","Delta, 14,435 records","Shared with live traffic","Baseline","406/s, 2.4x","4 min 6 s","Cluster CPU 92 to 96%. Only a burst: the shared cluster had CPU credits banked, and short runs end before they run out"],["Dec 16|Separate cluster","100K","c7i.4xlarge, 16 vCPU","36","M20 burstable, separate bench cluster","None","Delta, 14,435 records","Shared with live traffic","Baseline","348/s, then 53/s","Stopped at 12 min","Moved off the shared cluster to a fresh, separate bench cluster, because the runs were slowing live screening for everyone. But it was still a burstable M20 with no banked CPU credits: after 2 minutes they ran out, AWS took 80% of each node's CPU (CPU steal), and throughput fell to 53/s"],["Dec 16|Search nodes","1M","c7i.4xlarge, 16 vCPU","48","M20 burstable, separate bench cluster","2 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","716/s","23 min 17 s","Search moved to dedicated, non-burstable search nodes (S40) added for the run; now screening compute CPU 87 to 99%"],["Dec 16|2x compute","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","2 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","1,161/s","14 min 21 s","Search nodes 84 to 95%"],["Dec 17|4 search nodes","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Shared with live traffic","Baseline","1,192/s","13 min 59 s","Database 84 to 98% (shared, burstable db.t3.large): a timestamp update rewrote all 7 indexes"],["Dec 17|Own database","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Baseline","1,300/s","12 min 49 s","Screening compute ~90% (database 24%)"],["Dec 17|Side table","1M","c7i.8xlarge, 32 vCPU","96","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","1,301/s, database load -75%","12 min 49 s","Screening compute (database 14%)"],["Dec 18|4x compute","1M","c7i.16xlarge, 64 vCPU","192","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,236/s","7 min 27 s","Search nodes 71 to 79%, peaks 93%"],["Dec 18|5M customers","5M","c7i.16xlarge, 64 vCPU","192","M20 burstable, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","1,170/s (2,500/s for 23 min)","71 min","Burstable trap again: every search still passes through the M20 cluster nodes, which route it and fetch the matched records, and their credits ran out after 23 min (CPU steal 79%)"],["Dec 18|Steady-CPU cluster","5M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","4 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,494/s, linear","33 min","Search nodes 91 to 93%"],["Dec 18|10M customers","10M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","Side table","2,641/s","63 min","Screening compute 89%"],["Dec 18|Caching","10M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,395/s, +29%","49 min","Search nodes ~81%, cluster ~80%. From here to 40M the setup stays the same; only the customer count grows"],["Dec 18|20M customers","20M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,658/s","91 min","Search nodes 85%, cluster 80%"],["Dec 19|40M customers","40M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ caching","3,830/s","2 h 54 min","Search nodes ~90%"],["Dec 19|80M customers","80M","c7i.16xlarge, 64 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ pair cache","3,906/s","5 h 33 min","Search nodes 90 to 95%; compute 23% (was 56%)"],["Dec 20|Half compute","10M","c7i.8xlarge, 32 vCPU","192","M30 steady CPU, separate bench cluster","6 x S40","Delta, 14,435 records","Own copy, db.r6g.xlarge, 4 vCPU","+ pair cache","3,713/s","45 min","Search nodes ~90%; compute 53%"]];
 document.getElementById("runs").innerHTML = runs.map((r, i) => {
   const prev = runs[i - 1];
   const cell = (v, j) => {
