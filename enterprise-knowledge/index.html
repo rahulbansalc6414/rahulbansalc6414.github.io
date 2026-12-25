@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise knowledge RAG, measured one change at a time | Rahul Bansal</title>
+<meta name="description" content="How an enterprise RAG platform over a company's Notion workspace went from matching Notion AI on 55% of real internal questions to all of them, one measured change per evaluation run, with every answer judged against a written rubric.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets.css">
+</head>
+<body>
+
+<section class="hero">
+  <div class="lead field">
+    <div class="kicker">Case study · Enterprise RAG</div>
+    <h1>Enterprise knowledge AI agents can trust</h1>
+    <div class="big num" style="font-size:clamp(44px,5.2vw,78px);white-space:nowrap">55% → 100%</div>
+    <p style="font:600 20px Inter,sans-serif;margin-top:-4px">of 49 real questions answered as well as Notion AI or better, with 99.5% of answer claims backed by the retrieved sources</p>
+    <p>A RAG platform over the company's Notion workspace, served to AI agents over MCP, with every answer citing its sources. I designed and built it end to end, from ingestion and retrieval to the evaluation method and production on AWS. Improvements came the slow, reliable way: real questions from the product team, one main change per evaluation run, every answer judged side by side against Notion AI.</p>
+    <div class="facts">
+      <div><div class="num">49</div><span class="soft">real questions, every answer judged in full each run</span></div>
+      <div><div class="num">12</div><span class="soft">measured steps, one main change each</span></div>
+      <div><div class="num">1</div><span class="soft">upstream fix contributed to LlamaIndex</span></div>
+    </div>
+  </div>
+  <div class="chart">
+    <h3>Tied with or better than Notion AI, share of 49 questions</h3>
+    <div id="bars"></div>
+    <p class="soft" style="font-size:13px;margin-top:10px">Dashed: a run where a change made things worse, kept on the chart on purpose. Mint: best run.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">The goal</div>
+      <h2>One context layer every agent can query</h2>
+      <p>One knowledge layer over the company's Notion workspace that any agent (Claude Code, Cursor, custom agents) can query over MCP, that answers at least as well as Notion AI, and that cites the page behind every claim so people can check it.</p>
+      <ul class="plain">
+        <li><b>Measured, not guessed.</b> Every change was evaluated on the same real questions before it shipped.</li>
+        <li><b>Root causes, not workarounds.</b> Debugging went down to a defect in a widely used library, fixed upstream.</li>
+        <li><b>Owned end to end.</b> Ingestion, retrieval, evaluation, access control and production on AWS.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="kicker">The method</div>
+      <h2>An evaluation loop, not a demo</h2>
+      <ul class="plain">
+        <li><b>Real questions, fixed set.</b> A product manager wrote the questions people actually ask, and the same set ran every time, so runs are comparable. One question of the original set is left out because its source document isn't available to the system; 49 are scored.</li>
+        <li><b>One main change per run.</b> Each run changed one main thing (chunking, prompt, retrieval, parsing), so every gain or loss has a cause. Where a run combined changes, the row says so.</li>
+        <li><b>Judged against a written rubric.</b> Every answer was read in full by an LLM judge (Claude) and compared with Notion AI's answer: Good, Partial or Poor, tie or win, with a reason and a failure mode for each miss. Every run was scored by the same judge.</li>
+        <li><b>Checked for invented facts.</b> An independent judge model from another vendor (GPT-4.1 mini, with RAGAS) splits every answer into claims and checks each against the retrieved sources (faithfulness), and checks how much of Notion AI's answer the retrieved sources contain (context recall).</li>
+        <li><b>Regressions kept on the record.</b> Runs that got worse stay in the history; they taught the most.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="kicker">Run by run</div>
+    <h2>One row per run: what changed and why</h2>
+    <p style="max-width:none">Each row is compared with the row before it. Question numbers refer to the original question set. Runs 6, 9, 13 and 16 were one-off checks or experiments not carried forward, so they are left out. Mint cells are the best results.</p>
+    <div style="overflow-x:auto">
+    <table class="runs stack">
+      <thead><tr><th>Run</th><th>Change</th><th>Chunking</th><th>Keyword match</th><th>Why</th><th>Questions improved / regressed</th><th>Why it regressed</th><th>Tied or better</th><th>Faithfulness</th><th>Context recall</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section class="band field">
+  <div class="wrap">
+    <div class="kicker">What moved the numbers</div>
+    <h2>Six kinds of fix</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Context to the model</h3>
+        <span class="tag">chunking</span><span class="tag">prompting</span>
+        <p>Larger chunks fixed most "wrong chunk" failures, and a synthesis prompt stopped the model hedging when the facts were spread across pages, though it also made a few answers confidently wrong. A bug that passed only 5 of 10 retrieved chunks to the model was found and fixed.</p>
+        <p class="res">55% → 67%</p>
+      </div>
+      <div class="card">
+        <h3>Retrieval beyond vectors</h3>
+        <span class="tag">hybrid search</span><span class="tag">RRF</span><span class="tag">reranking</span>
+        <p>Dense plus full-text search fused with reciprocal rank fusion found exact terms (API names, feature names) that embeddings missed. A small calibrated model reranks the candidates. The biggest single jump.</p>
+        <p class="res">67% → 90%</p>
+      </div>
+      <div class="card">
+        <h3>Temporal reasoning</h3>
+        <span class="tag">query routing</span><span class="tag">metadata filters</span>
+        <p>"What changed last week?" and "pages by this author" are not similarity questions. A three-stage gate (a free regex, then a cheap classifier, then an LLM only when needed) routes them to SQL metadata filters.</p>
+        <p class="res">0/6 → 5/6 time and author questions</p>
+      </div>
+      <div class="card">
+        <h3>Complete page text</h3>
+        <span class="tag">parsing</span><span class="tag">open source</span>
+        <p>Two questions had failed since the first run, and the cause was not retrieval. The standard LlamaIndex Notion reader silently stopped after a page's first 100 blocks and skipped every table, so long specs were missing whole sections. I replaced it with our own block parser and contributed the fix upstream.</p>
+        <p class="res"><a href="https://github.com/run-llama/llama_index/pull/24319">Pull request #24319</a></p>
+      </div>
+      <div class="card">
+        <h3>Candidate depth</h3>
+        <span class="tag">HNSW tuning</span><span class="tag">pgvector</span>
+        <p>With the full text indexed, some answers still never reached the reranker. The hidden assumption: pgvector's default HNSW search returns about 40 candidates, fewer under a filter. Raising ef_search and enabling iterative scan let the recovered sections rank.</p>
+        <p class="res">88% → 94%</p>
+      </div>
+      <div class="card">
+        <h3>Structure-aware chunking</h3>
+        <span class="tag">section chunking</span><span class="tag">offline evaluation</span>
+        <p>Fixed-size chunks cut sections mid-way. Splitting at headings fixed long-spec questions but made short sections too small to match. An offline rank check on the affected questions picked a packing rule before any rebuild, and the smaller chunks needed full-text search that matches any word.</p>
+        <p class="res">94% → 100%</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <div class="kicker">Production grade</div>
+      <h2>Built to be relied on</h2>
+      <p>Running in production as the knowledge layer for the company's AI agents, with the operational basics a client deployment needs.</p>
+    </div>
+    <div>
+      <ul class="plain">
+        <li><b>Citations by code, not by the model.</b> Answers carry numbered citations; the source list is appended by code, so links are never invented. It also cut answer time by about 25%.</li>
+        <li><b>Real-time sync.</b> Notion webhooks update the index within minutes, swapping a page's chunks atomically.</li>
+        <li><b>Access control and guardrails.</b> Each API key sees only the team spaces its groups allow, and queries pass an input guardrail. Schema migrations run by CI, infrastructure in Terraform on AWS, health-checked deploys with automatic rollback.</li>
+        <li><b>Served over MCP and REST</b> to Claude Code, Cursor and custom agents.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band field">
+  <div class="wrap">
+    <div class="kicker">Stack</div>
+    <h2>Tools</h2>
+    <p>Python, PostgreSQL with pgvector and full-text search, reciprocal rank fusion, a calibrated small-model reranker and router, Claude for generation, MCP and REST servers, Notion webhooks, Terraform on AWS, CI/CD with health-check rollback. Evaluation: a fixed question set, per-run result folders, an LLM judge with a written rubric, every answer read in full.</p>
+  </div>
+</section>
+
+<footer class="band" style="padding-top:32px">
+  <div class="wrap"><a href="../">Rahul Bansal</a> · <a href="https://linkedin.com/in/rahulbansalprofessional">LinkedIn</a></div>
+</footer>
+
+<script>
+const bars = [
+  ["Run 1", 55, "baseline: small chunks, dense search", ""],
+  ["Run 2", 65, "bigger chunks, synthesis prompt", ""],
+  ["Run 3", 67, "all 10 chunks reach the model", ""],
+  ["Run 4", 90, "hybrid search", ""],
+  ["Run 5", 92, "time and author routing", ""],
+  ["Run 7", 88, "own page parser: a regression", "low"],
+  ["Run 8", 94, "deeper vector candidates", ""],
+  ["Run 10", 94, "citations built by code", ""],
+  ["Run 11", 94, "sub-page titles in parents", ""],
+  ["Run 12", 94, "section chunking", ""],
+  ["Run 14", 94, "pack sections to size", ""],
+  ["Run 15", 100, "match any query word", "now"]
+];
+document.getElementById("bars").innerHTML = bars.map(([l, v, w, c]) =>
+  `<div class="row"><div class="lab">${l}</div><div class="track"><div class="fill ${c}" style="width:${v}%">${v}%</div></div></div><div class="why">${w}</div>`
+).join("");
+
+const runs = [
+  ["Run 1", "Baseline: 500-character chunks, dense vector search with reranking, a cautious prompt", "Fixed, 500 chars", "dense only", "Starting point: measure before changing anything", "none", "none", "none", "55%", "94.5%", "40%"],
+  ["Run 2", "1,000-character chunks; synthesis prompt that combines partial facts", "Fixed, 1,000 chars", "dense only", "Run 1 misses were wrong chunks (answers cut across chunk boundaries) and hedging (\"not enough information\" with the facts in context)", "Q4, Q7, Q10, Q17, Q20, Q22, Q24, Q27, Q28, Q45, Q47, Q48", "Q8, Q13, Q16, Q21, Q35, Q40", "Bigger chunks changed which pages reached the model, which still saw only the top 5: the answer page dropped out for Q8, Q13, Q16, Q21 and Q40. For Q35 the new prompt stated a draft feature as available.", "65%", "96.7%", "53%"],
+  ["Run 3", "Bug fix: the model now sees all 10 retrieved chunks, not 5", "Fixed, 1,000 chars", "dense only", "Answers lacked facts retrieval had found: a hard-coded slice passed only the top 5 chunks", "Q6, Q12, Q13, Q21, Q46", "Q45", "Same pages retrieved; the answer drew on different material (run-to-run variation).", "67%", "97.7%", "72%"],
+  ["Run 4", "Hybrid retrieval (full-text plus dense, fused with RRF); missing pages ingested; newer model; longer answer limit", "Fixed, 1,000 chars", "all words", "Vector search missed exact terms such as API and feature names, and some answers were cut off", "Q3, Q4, Q6, Q8, Q11, Q16, Q17, Q19, Q35, Q40, Q41, Q43, Q45", "Q46", "Hybrid ranking moved the page with the review criteria out of the top 10, and the answer said they were not documented.", "90%", "98.9%", "75%"],
+  ["Run 5", "Time and author routing to metadata filters", "Fixed, 1,000 chars", "all words", "\"What changed last week?\" and \"pages by this author\" are not similarity questions", "Q13, Q19", "Q48", "Not caused by routing: the answer was cut off at the length limit before the last role.", "92%", "98.3%", "75%"],
+  ["Run 7", "Own page parser replaces the standard reader; page title in every chunk", "Fixed, 1,000 chars", "all words", "The standard LlamaIndex Notion reader stopped after 100 blocks and dropped tables, so long specs were silently missing sections", "Q4, Q48", "Q40, Q45, Q49", "Parent pages no longer carried their children's text, so overview questions lost their best page (Q45, Q49); new chunk boundaries split the job-status section (Q40).", "88%", "99.1%", "78%"],
+  ["Run 8", "Deeper vector candidates (HNSW ef_search 200, iterative scan, 100 rerank candidates)", "Fixed, 1,000 chars", "all words", "pgvector's defaults capped a filtered search at about 40 candidates, so the right chunks never reached the reranker", "Q36, Q45, Q49", "none", "none", "94%", "99.0%", "82%"],
+  ["Run 10", "Numbered citations; source list appended by code", "Fixed, 1,000 chars", "all words", "Links in answers were repeated or invented, and answers were long; same quality, about 25% less model time", "none", "none", "none", "94%", "99.3%", "83%"],
+  ["Run 11", "Parent pages list their sub-page titles", "Fixed, 1,000 chars", "all words", "The new parser left hub pages nearly empty, so overview questions lost their best match", "none", "none", "none", "94%", "99.1%", "82%"],
+  ["Run 12", "Section-aware chunking: split at headings, heading path on every chunk", "Sections, merged with siblings", "all words", "Fixed-size chunks cut sections mid-way: answers landed in chunks without their heading or mixed with another topic", "Q40, Q46", "Q36, Q45", "Short sections became chunks too small to match, so the pages holding these answers stopped ranking.", "94%", "99.7%", "76%"],
+  ["Run 14", "New merge rule: pack neighbouring sections up to the chunk size, labelled with the headings they share", "Sections, packed to 1,000 chars", "all words", "An offline rank check showed short sections had become chunks too small to match, and picked this rule before any rebuild", "none", "none", "none", "94%", "99.5%", "77%"],
+  ["Run 15", "Full-text search matches any query word instead of all", "Sections, packed to 1,000 chars", "any word", "Section chunks are smaller, so requiring every query word kept answer chunks out of the candidates", "Q36, Q44, Q45", "none", "none", "100%", "99.5%", "83%"]
+];
+const count = s => s === "none" ? 0 : s.split(",").length;
+const shown = runs.map(r => [...r.slice(0, 5), r[0] === "Run 1" ? "baseline" : `+${count(r[5])} / −${count(r[6])}`, ...r.slice(7)]);
+const best = { 7: "100%" };
+document.getElementById("runs").innerHTML = shown.map(r => `<tr>${r.map((v, j) => {
+  if (j === 0) return `<td><b>${v}</b></td>`;
+  return `<td${best[j] === v ? ' class="c"' : ""}>${v}</td>`;
+}).join("")}</tr>`).join("");
+for (const c of document.querySelectorAll(".stack td")) { let i = 0, p = c; while ((p = p.previousElementSibling)) i++; c.dataset.l = c.closest("table").rows[0].cells[i].textContent; }
+</script>
+</body>
+</html>
